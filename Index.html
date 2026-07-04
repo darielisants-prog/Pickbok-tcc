@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pick Bot — Estoque Automatizado</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0A0A0C;
+    --panel: #131316;
+    --panel-raised: #17171B;
+    --border: #242429;
+    --border-soft: #1B1B1F;
+    --rose: #D88FB3;
+    --rose-bright: #E6A8C4;
+    --rose-dim: #2A1C24;
+    --green: #7FD9A0;
+    --green-bright: #97E3B2;
+    --green-dim: #16261C;
+    --white: #F2F1F0;
+    --gray: #9A9AA0;
+    --gray-dim: #56565D;
+    --danger: #E08585;
+    --radius: 10px;
+    --mono: 'IBM Plex Mono', monospace;
+    --display: 'Space Grotesk', sans-serif;
+    --body: 'Inter', sans-serif;
+  }
+
+  *{ box-sizing: border-box; }
+  html{ scroll-behavior: smooth; }
+
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #141417 0%, var(--bg) 55%);
+    color: var(--white);
+    font-family: var(--body);
+    min-height: 100vh;
+    padding: 0 20px 80px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  }
+
+  /* ---------- background grid texture ---------- */
+  .grid-overlay{
+    position: fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 90%);
+  }
+
+  .wrap{
+    position: relative;
+    z-index: 1;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex;
+    align-items:center;
+    justify-content: space-between;
+    padding: 28px 4px 20px;
+  }
+
+  .logo{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+
+  .logo-mark{
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    background: linear-gradient(145deg, var(--rose), #9C5D7C);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow: 0 0 0 1px rgba(230,168,196,0.3), 0 4px 16px rgba(216,143,179,0.3);
+    flex-shrink:0;
+  }
+  .logo-mark svg{ width:18px; height:18px; }
+
+  .logo-text{
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 19px;
+    letter-spacing: 0.01em;
+  }
+  .logo-text span{ color: var(--rose-bright); }
+
+  .status-pill{
+    display:flex; align-items:center; gap:7px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--gray);
+    border: 1px solid var(--border);
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--panel);
+  }
+  .dot{
+    width:6px; height:6px; border-radius:50%;
+    background: var(--green-bright);
+    box-shadow: 0 0 0 3px var(--green-dim);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ opacity:1; }
+    50%{ opacity: 0.4; }
+  }
+
+  /* ---------- hero ---------- */
+  .hero{
+    padding: 20px 4px 8px;
+  }
+  .eyebrow{
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--rose-bright);
+    text-transform: uppercase;
+    margin: 0 0 10px;
+  }
+  h1{
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: clamp(26px, 5vw, 34px);
+    line-height: 1.2;
+    margin: 0 0 10px;
+    letter-spacing: -0.01em;
+  }
+  .hero p{
+    color: var(--gray);
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0;
+    max-width: 46ch;
+  }
+
+  /* ---------- panel base ---------- */
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-top: 22px;
+    overflow: hidden;
+  }
+  .panel-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .panel-title{
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--gray);
+  }
+  .panel-body{ padding: 20px 18px 22px; }
+
+  /* ---------- search form ---------- */
+  .field-row{
+    display:flex;
+    gap: 10px;
+  }
+  .code-field{
+    flex: 1;
+    position: relative;
+  }
+  label{
+    display:block;
+    font-size: 11px;
+    color: var(--gray);
+    margin-bottom: 7px;
+    letter-spacing: 0.03em;
+  }
+  input[type="text"]{
+    width: 100%;
+    background: #0D0D10;
+    border: 1px solid var(--border);
+    color: var(--white);
+    font-family: var(--mono);
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    padding: 13px 14px;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input[type="text"]::placeholder{ color: var(--gray-dim); }
+  input[type="text"]:focus{
+    border-color: var(--rose);
+    box-shadow: 0 0 0 3px var(--rose-dim);
+  }
+  input[type="text"].invalid{
+    border-color: var(--danger);
+  }
+
+  .qty-field{ width: 96px; }
+  .stepper{
+    display:flex;
+    align-items:stretch;
+    background: #0D0D10;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow:hidden;
+  }
+  .stepper button{
+    background: transparent;
+    border: none;
+    color: var(--gray);
+    font-family: var(--mono);
+    font-size: 16px;
+    width: 30px;
+    cursor: pointer;
+    transition: color .15s, background .15s;
+  }
+  .stepper button:hover{ color: var(--white); background: var(--panel-raised); }
+  .stepper input{
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--white);
+    font-family: var(--mono);
+    font-size: 16px;
+    text-align:center;
+    outline:none;
+    padding: 13px 0;
+    -moz-appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+
+  .hint{
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--gray-dim);
+    margin-top: 9px;
+    letter-spacing: 0.02em;
+  }
+  .hint b{ color: var(--gray); font-weight: 500; }
+
+  .btn{
+    appearance: none;
+    border: none;
+    cursor: pointer;
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 14.5px;
+    letter-spacing: 0.01em;
+    border-radius: 8px;
+    padding: 13px 20px;
+    transition: transform .1s ease, background .15s, opacity .15s;
+  }
+  .btn:active{ transform: scale(0.98); }
+  .btn-primary{
+    width: 100%;
+    margin-top: 16px;
+    background: var(--rose);
+    color: #201319;
+    box-shadow: 0 4px 20px rgba(216,143,179,0.22);
+  }
+  .btn-primary:hover{ background: var(--rose-bright); }
+  .btn-primary:disabled{
+    background: #1E1E22; color: var(--gray-dim); box-shadow:none; cursor:not-allowed;
+  }
+  .btn-ghost{
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--gray);
+    width: 100%;
+    margin-top: 12px;
+  }
+  .btn-ghost:hover{ color: var(--white); border-color: var(--gray-dim); }
+
+  .btn-primary.loading{ color: transparent; position: relative; }
+  .btn-primary.loading::after{
+    content:"";
+    position:absolute; left:50%; top:50%;
+    width:16px; height:16px;
+    margin:-8px 0 0 -8px;
+    border-radius:50%;
+    border: 2px solid rgba(32,19,25,0.35);
+    border-top-color: #201319;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+
+  /* ---------- result panel ---------- */
+  .result-panel{ display:none; }
+  .result-panel.show{ display:block; animation: rise .32s ease; }
+  @keyframes rise{
+    from{ opacity:0; transform: translateY(6px); }
+    to{ opacity:1; transform: translateY(0); }
+  }
+
+  .not-found{
+    display:flex; gap:12px; align-items:flex-start;
+    color: var(--danger);
+  }
+  .not-found svg{ flex-shrink:0; margin-top:2px; }
+  .not-found-text b{ display:block; font-size: 14.5px; color: var(--white); margin-bottom:3px; }
+  .not-found-text span{ font-size: 13px; color: var(--gray); }
+
+  .spec-grid{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border-soft);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    overflow:hidden;
+  }
+  .spec{
+    background: var(--panel-raised);
+    padding: 13px 14px;
+  }
+  .spec.full{ grid-column: 1 / -1; }
+  .spec-label{
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gray-dim);
+    margin-bottom: 5px;
+  }
+  .spec-value{
+    font-family: var(--mono);
+    font-size: 15px;
+    color: var(--white);
+  }
+  .spec-value.name{ font-family: var(--body); font-size: 14.5px; font-weight: 500; }
+
+  .status-badge{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    padding: 3px 9px 3px 7px;
+    border-radius: 999px;
+  }
+  .status-badge.ok{ background: var(--green-dim); color: var(--green-bright); }
+  .status-badge.warn{ background: #332015; color: #E8A85C; }
+  .status-badge .dot2{ width:5px; height:5px; border-radius:50%; background: currentColor; }
+
+  /* ---------- tracking panel ---------- */
+  .track-panel{ display:none; }
+  .track-panel.show{ display:block; animation: rise .32s ease; }
+
+  .track-meta{
+    display:flex; justify-content:space-between; align-items:baseline;
+    margin-bottom: 18px;
+  }
+  .track-code{ font-family: var(--mono); font-size: 13px; color: var(--gray); }
+  .track-code b{ color: var(--white); }
+  .track-elapsed{ font-family: var(--mono); font-size: 12px; color: var(--gray-dim); }
+
+  .steps{ position:relative; padding-left: 2px; }
+  .step{
+    display:flex; gap: 14px;
+    position: relative;
+    padding-bottom: 22px;
+  }
+  .step:last-child{ padding-bottom: 0; }
+  .step-rail{
+    position:relative;
+    display:flex; flex-direction:column; align-items:center;
+    width: 22px;
+    flex-shrink:0;
+  }
+  .step-node{
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--panel-raised);
+    border: 1.5px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    z-index:1;
+    transition: border-color .25s, background .25s;
+  }
+  .step-node svg{ width:12px; height:12px; opacity:0; transition: opacity .2s; }
+  .step-line{
+    position:absolute;
+    top: 22px; bottom: -22px;
+    width: 2px;
+    background: var(--border);
+    overflow:hidden;
+  }
+  .step:last-child .step-line{ display:none; }
+  .step-line::after{
+    content:"";
+    position:absolute; left:0; top:0; width:100%; height:0%;
+    background: repeating-linear-gradient(
+      to bottom, var(--rose) 0 6px, transparent 6px 12px
+    );
+    transition: height .5s linear;
+  }
+  .step.line-fill .step-line::after{ height: 100%; animation: belt 0.6s linear infinite; }
+  @keyframes belt{
+    from{ background-position-y: 0; }
+    to{ background-position-y: 12px; }
+  }
+
+  .step-body{ padding-top: 1px; }
+  .step-title{
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--gray-dim);
+    transition: color .25s;
+  }
+  .step-sub{
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--gray-dim);
+    margin-top: 2px;
+    height: 14px;
+  }
+
+  .step.active .step-node{ border-color: var(--rose); background: var(--rose-dim); }
+  .step.active .step-title{ color: var(--white); }
+  .step.active .step-node{ animation: nodepulse 1s ease-in-out infinite; }
+  @keyframes nodepulse{
+    0%,100%{ box-shadow: 0 0 0 0 rgba(216,143,179,0.35); }
+    50%{ box-shadow: 0 0 0 5px rgba(216,143,179,0); }
+  }
+
+  .step.done .step-node{ border-color: var(--green); background: var(--green); }
+  .step.done .step-node svg{ opacity:1; }
+  .step.done .step-title{ color: var(--white); }
+
+  /* ---------- completion ---------- */
+  .complete-panel{ display:none; }
+  .complete-panel.show{ display:block; animation: rise .4s ease; }
+  .complete-inner{
+    text-align:center;
+    padding: 30px 18px 26px;
+  }
+  .complete-icon{
+    width: 54px; height:54px;
+    border-radius: 50%;
+    background: var(--green-dim);
+    border: 1px solid var(--green);
+    display:flex; align-items:center; justify-content:center;
+    margin: 0 auto 16px;
+  }
+  .complete-title{
+    font-family: var(--display);
+    font-size: 19px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .complete-sub{
+    color: var(--gray);
+    font-size: 13.5px;
+    line-height: 1.6;
+    max-width: 34ch;
+    margin: 0 auto;
+  }
+  .complete-code{
+    display:inline-block;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--green-bright);
+    background: var(--green-dim);
+    padding: 5px 11px;
+    border-radius: 6px;
+    margin-top: 14px;
+    letter-spacing: 0.03em;
+  }
+
+  footer{
+    text-align:center;
+    margin-top: 40px;
+    color: var(--gray-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+</style>
+</head>
+<body>
+<div class="grid-overlay"></div>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <div class="logo-mark">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 2L4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6l-8-4z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="logo-text">PICK<span>BOT</span></div>
+    </div>
+    <div class="status-pill"><span class="dot"></span> SISTEMA ONLINE</div>
+  </header>
+
+  <div class="hero">
+    <p class="eyebrow">Estoque automatizado</p>
+    <h1>Solicite um componente ao estoque.</h1>
+    <p>Digite o código do item. O braço robótico localiza, coleta e entrega na esteira de saída.</p>
+  </div>
+
+  <!-- SEARCH PANEL -->
+  <div class="panel" id="searchPanel">
+    <div class="panel-head">
+      <span class="panel-title">Buscar componente</span>
+    </div>
+    <div class="panel-body">
+      <div class="field-row">
+        <div class="code-field">
+          <label for="codeInput">Código do componente</label>
+          <input type="text" id="codeInput" placeholder="000.00.000" maxlength="10" autocomplete="off">
+        </div>
+        <div class="qty-field">
+          <label>Quantidade</label>
+          <div class="stepper">
+            <button type="button" id="qtyMinus" aria-label="Diminuir quantidade">–</button>
+            <input type="text" id="qtyInput" value="1" inputmode="numeric" aria-label="Quantidade">
+            <button type="button" id="qtyPlus" aria-label="Aumentar quantidade">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint">Formato: <b>000.00.000</b> — ex. 080.01.020</div>
+      <button class="btn btn-primary" id="searchBtn">Pesquisar</button>
+    </div>
+  </div>
+
+  <!-- RESULT PANEL -->
+  <div class="panel result-panel" id="resultPanel">
+    <div class="panel-head">
+      <span class="panel-title">Resultado da busca</span>
+    </div>
+    <div class="panel-body" id="resultBody"></div>
+  </div>
+
+  <!-- TRACKING PANEL -->
+  <div class="panel track-panel" id="trackPanel">
+    <div class="panel-head">
+      <span class="panel-title">Acompanhamento em tempo real</span>
+    </div>
+    <div class="panel-body">
+      <div class="track-meta">
+        <span class="track-code">Pedido <b id="trackCode">—</b></span>
+        <span class="track-elapsed" id="trackElapsed">00:00</span>
+      </div>
+      <div class="steps" id="stepsList"></div>
+    </div>
+  </div>
+
+  <!-- COMPLETE PANEL -->
+  <div class="panel complete-panel" id="completePanel">
+    <div class="complete-inner">
+      <div class="complete-icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#97E3B2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="complete-title">Entrega concluída</div>
+      <div class="complete-sub">O componente está disponível na saída da esteira. Retire-o para finalizar.</div>
+      <div class="complete-code" id="completeCode">—</div>
+      <button class="btn btn-ghost" id="resetBtn">Nova solicitação</button>
+    </div>
+  </div>
+
+  <footer>PICK BOT — SISTEMA DE RETIRADA AUTOMATIZADA</footer>
+</div>
+
+<script>
+(function(){
+  // ---- mock inventory ----
+  const INVENTORY = {
+    "080.01.020": { name: "Resistor 10kΩ 1/4W", stock: 150 },
+    "120.03.015": { name: "Capacitor Eletrolítico 100µF", stock: 0 },
+    "050.12.001": { name: "Microcontrolador ATmega328P", stock: 8 },
+    "090.05.010": { name: "LED Vermelho 5mm", stock: 320 },
+    "200.01.007": { name: "Sensor Ultrassônico HC-SR04", stock: 4 },
+  };
+
+  const codeInput = document.getElementById('codeInput');
+  const qtyInput = document.getElementById('qtyInput');
+  const qtyMinus = document.getElementById('qtyMinus');
+  const qtyPlus = document.getElementById('qtyPlus');
+  const searchBtn = document.getElementById('searchBtn');
+  const resultPanel = document.getElementById('resultPanel');
+  const resultBody = document.getElementById('resultBody');
+  const trackPanel = document.getElementById('trackPanel');
+  const stepsList = document.getElementById('stepsList');
+  const trackCode = document.getElementById('trackCode');
+  const trackElapsed = document.getElementById('trackElapsed');
+  const completePanel = document.getElementById('completePanel');
+  const completeCode = document.getElementById('completeCode');
+  const resetBtn = document.getElementById('resetBtn');
+
+  // ---- code formatting (auto-insert dots) ----
+  codeInput.addEventListener('input', () => {
+    let v = codeInput.value.replace(/[^0-9]/g, '').slice(0, 8);
+    let out = v.slice(0,3);
+    if (v.length > 3) out += '.' + v.slice(3,5);
+    if (v.length > 5) out += '.' + v.slice(5,8);
+    codeInput.value = out;
+    codeInput.classList.remove('invalid');
+  });
+  codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') searchBtn.click();
+  });
+
+  // ---- qty stepper ----
+  function clampQty(){
+    let n = parseInt(qtyInput.value, 10);
+    if (isNaN(n) || n < 1) n = 1;
+    if (n > 99) n = 99;
+    qtyInput.value = n;
+  }
+  qtyMinus.addEventListener('click', () => { clampQty(); qtyInput.value = Math.max(1, parseInt(qtyInput.value,10) - 1); });
+  qtyPlus.addEventListener('click', () => { clampQty(); qtyInput.value = Math.min(99, parseInt(qtyInput.value,10) + 1); });
+  qtyInput.addEventListener('blur', clampQty);
+
+  const CODE_PATTERN = /^\d{3}\.\d{2}\.\d{3}$/;
+
+  function icon(name){
+    if (name === 'check') return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#0A0A0C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '';
+  }
+
+  function hideAll(){
+    resultPanel.classList.remove('show');
+    trackPanel.classList.remove('show');
+    completePanel.classList.remove('show');
+  }
+
+  searchBtn.addEventListener('click', () => {
+    hideAll();
+    const code = codeInput.value.trim();
+    if (!CODE_PATTERN.test(code)){
+      codeInput.classList.add('invalid');
+      codeInput.focus();
+      return;
+    }
+    clampQty();
+    const qty = parseInt(qtyInput.value, 10);
+
+    searchBtn.classList.add('loading');
+    searchBtn.disabled = true;
+
+    setTimeout(() => {
+      searchBtn.classList.remove('loading');
+      searchBtn.disabled = false;
+      renderResult(code, qty);
+    }, 650);
+  });
+
+  function renderResult(code, qty){
+    const item = INVENTORY[code];
+
+    if (!item){
+      resultBody.innerHTML = `
+        <div class="not-found">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#E08585" stroke-width="1.6"/><path d="M12 8v5" stroke="#E08585" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="16" r="1" fill="#E08585"/></svg>
+          <div class="not-found-text">
+            <b>Componente não localizado</b>
+            <span>O código <strong style="color:var(--white)">${code}</strong> não consta no estoque. Verifique e tente novamente.</span>
+          </div>
+        </div>`;
+      resultPanel.classList.add('show');
+      return;
+    }
+
+    const available = item.stock >= qty && item.stock > 0;
+    const statusHtml = available
+      ? `<span class="status-badge ok"><span class="dot2"></span>Disponível</span>`
+      : `<span class="status-badge warn"><span class="dot2"></span>${item.stock === 0 ? 'Indisponível' : 'Estoque insuficiente'}</span>`;
+
+    resultBody.innerHTML = `
+      <div class="spec-grid">
+        <div class="spec">
+          <div class="spec-label">Código</div>
+          <div class="spec-value">${code}</div>
+        </div>
+        <div class="spec">
+          <div class="spec-label">Em estoque</div>
+          <div class="spec-value">${item.stock} un.</div>
+        </div>
+        <div class="spec full">
+          <div class="spec-label">Componente</div>
+          <div class="spec-value name">${item.name}</div>
+        </div>
+        <div class="spec">
+          <div class="spec-label">Quantidade solicitada</div>
+          <div class="spec-value">${qty} un.</div>
+        </div>
+        <div class="spec">
+          <div class="spec-label">Status</div>
+          <div class="spec-value">${statusHtml}</div>
+        </div>
+      </div>
+      ${available ? '<button class="btn btn-primary" id="confirmBtn">Confirmar retirada</button>' : ''}
+    `;
+    resultPanel.classList.add('show');
+
+    if (available){
+      document.getElementById('confirmBtn').addEventListener('click', () => startTracking(code, qty));
+    }
+  }
+
+  // ---- tracking sequence ----
+  const STEPS = [
+    { title: 'Pedido recebido', dur: 500 },
+    { title: 'Localizando componente', dur: 1400 },
+    { title: 'Braço robótico em movimento', dur: 1500 },
+    { title: 'Coletando componente', dur: 1200 },
+    { title: 'Transportando até a esteira', dur: 1500 },
+    { title: 'Pedido a caminho', dur: 900 },
+    { title: 'Entrega concluída', dur: 500 },
+  ];
+
+  let trackTimer = null;
+  let elapsedTimer = null;
+
+  function startTracking(code, qty){
+    hideAll();
+    trackCode.textContent = code;
+    trackElapsed.textContent = '00:00';
+
+    stepsList.innerHTML = STEPS.map((s, i) => `
+      <div class="step" data-idx="${i}">
+        <div class="step-rail">
+          <div class="step-node">${icon('check')}</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">${s.title}</div>
+          <div class="step-sub"></div>
+        </div>
+      </div>
+    `).join('');
+
+    trackPanel.classList.add('show');
+
+    let seconds = 0;
+    elapsedTimer = setInterval(() => {
+      seconds += 1;
+      const m = String(Math.floor(seconds/60)).padStart(2,'0');
+      const s = String(seconds%60).padStart(2,'0');
+      trackElapsed.textContent = `${m}:${s}`;
+    }, 1000);
+
+    const stepEls = [...stepsList.querySelectorAll('.step')];
+    let i = 0;
+
+    function runStep(){
+      if (i > 0){
+        const prev = stepEls[i-1];
+        prev.classList.remove('active', 'line-fill');
+        prev.classList.add('done');
+        prev.querySelector('.step-sub').textContent = 'concluído';
+      }
+      if (i >= stepEls.length){
+        clearInterval(elapsedTimer);
+        setTimeout(() => {
+          trackPanel.classList.remove('show');
+          completeCode.textContent = code;
+          completePanel.classList.add('show');
+        }, 500);
+        return;
+      }
+      const el = stepEls[i];
+      el.classList.add('active');
+      if (i < stepEls.length - 1) el.classList.add('line-fill');
+      el.querySelector('.step-sub').textContent = 'em andamento…';
+
+      trackTimer = setTimeout(() => {
+        i++;
+        runStep();
+      }, STEPS[i].dur);
+    }
+    runStep();
+  }
+
+  resetBtn.addEventListener('click', () => {
+    clearTimeout(trackTimer);
+    clearInterval(elapsedTimer);
+    hideAll();
+    codeInput.value = '';
+    qtyInput.value = '1';
+    codeInput.focus();
+  });
+
+})();
+</script>
+</body>
+</html>
